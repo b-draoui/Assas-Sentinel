@@ -1,0 +1,6 @@
+Syslog
+| where Facility in ("auth", "authpriv")
+| where SyslogMessage startswith "Invalid user"
+| parse SyslogMessage with "Invalid user " Compte " from " IP " port " Port
+| summarize Tentatives = count(), Comptes = dcount(Compte) by IP, Computer
+| where Tentatives >= 10
