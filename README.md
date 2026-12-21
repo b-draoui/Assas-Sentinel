@@ -1,8 +1,12 @@
 # Assas
 
-**Microsoft Sentinel lab: detecting SSH brute force on Linux with KQL.**
+**A Microsoft Sentinel detection lab: detecting SSH brute force on Linux with KQL.**
 
-Assas (عسّاس, Arabic for "night watchman") follows one attack through a SOC: the login attempts, the logs they leave, the rule that catches them, and the incident the analyst receives. It is made for students and junior SOC analysts who want to see how these steps connect.
+Assas (عسّاس, Arabic for "night watchman") follows one attack through a SOC: the login attempts, the logs they leave, the rule that catches them, and the incident the analyst receives.
+
+It is a detection lab, not a security tool: you build it, attack it, watch the detection work, then delete it. It is made for anyone interested in SOC work, especially students and junior analysts who want to see how these steps connect.
+
+It is also a template. The path from the VM to the incident is already there, so you can add your own rules to it. For now it contains one rule, and I plan to add more.
 
 > **Status:** I first built and tested the lab by hand, and the results below come from that version. The Terraform code describes the same lab and passes `validate`, but it has not been deployed yet.
 
@@ -133,6 +137,14 @@ Syslog
 ```
 
 Only run the script against a VM that belongs to you.
+
+## Add your own rule
+
+1. **Choose what to detect.** Pick one technique from [MITRE ATT&CK](https://attack.mitre.org/) and find the log line it leaves on the VM.
+2. **Check that the log is collected.** The lab only collects `auth` and `authpriv`. If your log uses another facility, add it to `facility_names` in [`terraform/monitoring.tf`](terraform/monitoring.tf).
+3. **Write the query** in a new `.kql` file in `detection/`, and run it on your logs first.
+4. **Create the rule.** In [`terraform/sentinel.tf`](terraform/sentinel.tf), copy the `azurerm_sentinel_alert_rule_scheduled` block. Change the resource name, `name`, `display_name`, `description`, the tactic and technique, and the path to your query. The columns in `entity_mapping` must exist in your query.
+5. **Test it.** Simulate the attack on your own VM, then try to fool the rule. [`detection/test.kql`](detection/test.kql) shows how I do it with crafted log lines.
 
 ## Cost and cleanup
 
