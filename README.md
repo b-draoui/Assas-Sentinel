@@ -44,9 +44,15 @@ The delay comes from a single test, so it is not an average.
 
 ![Raw logs](docs/screenshots/02-raw-logs.png)
 
-**The detection query: 30 logs become one row**
+**The detection query: the logs of both attacks become one row**
 
 ![Detection query](docs/screenshots/03-detection-query.png)
+
+The first version of the query used `parse`, which reads the message from the left. A crafted username such as `x from 8.8.8.8 port 22` could make it report the wrong IP address. The current version reads the address from the end of the message, which the attacker does not control.
+
+**The test: 10 normal lines and 10 crafted ones, one row with the real IP address**
+
+![Query test](docs/screenshots/06-test-query.png)
 
 **Alert grouping, which avoids one incident per rule run**
 
@@ -59,6 +65,7 @@ The delay comes from a single test, so it is not an average.
 | Path | Content |
 |---|---|
 | [`detection/ssh_brute_force.kql`](detection/ssh_brute_force.kql) | The detection query |
+| [`detection/test.kql`](detection/test.kql) | A test for the query, with crafted usernames |
 | [`attack/attack.sh`](attack/attack.sh) | The attack simulation |
 | [`terraform/`](terraform) | The lab as code |
 | [`docs/terraform.md`](docs/terraform.md) | What each Terraform file does, and why |
