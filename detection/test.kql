@@ -1,0 +1,13 @@
+let Syslog = union
+    (range i from 1 to 10 step 1
+    | extend SyslogMessage = strcat("Invalid user faux", i, " from 203.0.113.10 port ", 40000 + i)),
+    (range i from 1 to 10 step 1
+    | extend SyslogMessage = strcat("Invalid user x from 198.51.100.", i, " port 22 from 203.0.113.10 port ", 50000 + i))
+| extend Facility = "auth", Computer = "assas-vm";
+Syslog
+| where Facility in ("auth", "authpriv")
+| where SyslogMessage startswith "Invalid user"
+| extend IP = extract(@" from (\S+) port \d+$", 1, SyslogMessage),
+         Compte = extract(@"^Invalid user (.*) from \S+ port \d+$", 1, SyslogMessage)
+| summarize Tentatives = count(), Comptes = dcount(Compte) by IP, Computer
+| where Tentatives >= 10

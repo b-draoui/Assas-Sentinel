@@ -37,6 +37,7 @@ variable "ssh_public_key_path" {
 variable "my_ip" {
   description = "Your public IPv4 address, without /32. Only this address can reach port 22."
   type        = string
+  sensitive   = true
 
   validation {
     condition     = can(cidrhost("${var.my_ip}/32", 0)) && !startswith(var.my_ip, "0.")

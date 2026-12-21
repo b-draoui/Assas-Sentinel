@@ -68,6 +68,8 @@ resource "azurerm_linux_virtual_machine" "target" {
   size                            = var.vm_size
   admin_username                  = var.admin_username
   disable_password_authentication = true
+  secure_boot_enabled             = true
+  vtpm_enabled                    = true
   network_interface_ids           = [azurerm_network_interface.vm.id]
 
   admin_ssh_key {
