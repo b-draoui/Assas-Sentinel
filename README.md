@@ -149,9 +149,3 @@ terraform destroy
 - It only sees **invalid** usernames. An attack on an account that exists writes a different log message.
 - A slow attack, or one spread across several IP addresses, stays under the threshold.
 - A misconfigured script that keeps trying an old username could trigger the rule. The `Comptes` column (number of different accounts) helps tell the two apart.
-
-## Next steps
-
-- A second rule, with High severity, for a successful login after a series of failures
-- A Logic Apps playbook that blocks the IP address
-- More attack techniques
