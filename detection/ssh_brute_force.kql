@@ -1,5 +1,6 @@
 Syslog
 | where Facility in ("auth", "authpriv")
+| where ProcessName == "sshd"
 | where SyslogMessage startswith "Invalid user"
 | extend IP = extract(@" from (\S+) port \d+$", 1, SyslogMessage),
          Compte = extract(@"^Invalid user (.*) from \S+ port \d+$", 1, SyslogMessage)

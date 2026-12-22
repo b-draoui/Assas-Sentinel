@@ -1,5 +1,6 @@
 Syslog
 | where Facility in ("auth", "authpriv")
+| where ProcessName == "sshd"
 | where SyslogMessage startswith "Failed password" or SyslogMessage startswith "Accepted"
 | extend IP = extract(@" from (\S+) port \d+ ssh2", 1, SyslogMessage)
 | extend Resultat = iff(SyslogMessage startswith "Accepted", "Succes", "Echec")
