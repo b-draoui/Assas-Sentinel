@@ -6,7 +6,7 @@ Assas (عسّاس, Arabic for "night watchman") follows one attack through a SOC
 
 It is a detection lab, not a security tool: you build it, attack it, watch the detection work, then delete it. It is made for anyone interested in SOC work, especially students and junior analysts who want to see how these steps connect.
 
-It is also a template. The path from the VM to the incident is already there, so you can add your own rules to it. For now it contains one rule, and I plan to add more.
+It is also a template. The path from the VM to the incident is already there, so you can add your own rules to it. It currently has two detection rules, and I plan to add more.
 
 > **Status:** I first built and tested the lab by hand, and the results below come from that version. The Terraform code describes the same lab and passes `validate`, but it has not been deployed yet.
 
@@ -21,7 +21,16 @@ flowchart LR
     E --> F[Incident]
 ```
 
-The rule runs every 5 minutes, looks at the last 15 minutes, and raises an alert when one IP address makes 10 attempts or more with invalid usernames. It maps to MITRE ATT&CK technique [T1110 (Brute Force)](https://attack.mitre.org/techniques/T1110/).
+Each rule runs every 5 minutes, looks at the last 15 minutes, and raises an alert when one IP address crosses a threshold. Both map to MITRE ATT&CK technique [T1110 (Brute Force)](https://attack.mitre.org/techniques/T1110/).
+
+## Detection rules
+
+| Rule | What it catches | Log line | Threshold |
+|---|---|---|---|
+| Invalid user brute force | Login attempts with usernames that do not exist | `Invalid user <name> from <ip>` | 10 per IP |
+| Password brute force | Failed password attempts against an account that exists | `Failed password for <name> from <ip>` | 5 per IP |
+
+The second rule matters because an attacker usually targets a real account (`root`, `admin`), which the first rule never sees. The `Comptes` column (number of distinct accounts per IP) also helps tell them apart: many accounts points to spraying, one account points to a targeted attack.
 
 ## Results
 
@@ -68,8 +77,9 @@ The first version of the query used `parse`, which reads the message from the le
 
 | Path | Content |
 |---|---|
-| [`detection/ssh_brute_force.kql`](detection/ssh_brute_force.kql) | The detection query |
-| [`detection/test.kql`](detection/test.kql) | A test for the query, with crafted usernames |
+| [`detection/ssh_brute_force.kql`](detection/ssh_brute_force.kql) | Invalid-user brute force query |
+| [`detection/ssh_password_brute_force.kql`](detection/ssh_password_brute_force.kql) | Password brute force query (existing accounts) |
+| [`detection/test.kql`](detection/test.kql), [`detection/test_password_brute_force.kql`](detection/test_password_brute_force.kql) | Tests with crafted log lines |
 | [`attack/attack.sh`](attack/attack.sh) | The attack simulation |
 | [`terraform/`](terraform) | The lab as code |
 | [`docs/terraform.md`](docs/terraform.md) | What each Terraform file does, and why |
@@ -157,7 +167,6 @@ terraform destroy
 ## Limitations
 
 - Assas detects the attack but does not block it.
-- It covers one technique on one machine.
-- It only sees **invalid** usernames. An attack on an account that exists writes a different log message.
+- It covers SSH brute force on one machine. Other techniques are not detected yet.
 - A slow attack, or one spread across several IP addresses, stays under the threshold.
 - A misconfigured script that keeps trying an old username could trigger the rule. The `Comptes` column (number of different accounts) helps tell the two apart.
