@@ -6,7 +6,7 @@ Assas (عسّاس, Arabic for "night watchman") follows one attack through a SOC
 
 It is a detection lab, not a security tool: you build it, attack it, watch the detection work, then delete it. It is made for anyone interested in SOC work, especially students and junior analysts who want to see how these steps connect.
 
-It is also a template. The path from the VM to the incident is already there, so you can add your own rules to it. It currently has two detection rules, and I plan to add more.
+It is also a template. The path from the VM to the incident is already there, so you can add your own rules to it. It currently has three detection rules, and I plan to add more.
 
 > **Status:** I first built and tested the lab by hand, and the results below come from that version. The Terraform code describes the same lab and passes `validate`, but it has not been deployed yet.
 
@@ -25,12 +25,13 @@ Each rule runs every 5 minutes, looks at the last 15 minutes, and raises an aler
 
 ## Detection rules
 
-| Rule | What it catches | Log line | Threshold |
-|---|---|---|---|
-| Invalid user brute force | Login attempts with usernames that do not exist | `Invalid user <name> from <ip>` | 10 per IP |
-| Password brute force | Failed password attempts against an account that exists | `Failed password for <name> from <ip>` | 5 per IP |
+| Rule | What it catches | Log line | Threshold | Severity |
+|---|---|---|---|---|
+| Invalid user brute force | Login attempts with usernames that do not exist | `Invalid user <name> from <ip>` | 10 per IP | Medium |
+| Password brute force | Failed passwords against an account that exists | `Failed password for <name> from <ip>` | 5 per IP | Medium |
+| Successful login after brute force | An IP that failed many times and then got in | `Failed password` then `Accepted` | 5 fails + 1 success per IP | High |
 
-The second rule matters because an attacker usually targets a real account (`root`, `admin`), which the first rule never sees. The `Comptes` column (number of distinct accounts per IP) also helps tell them apart: many accounts points to spraying, one account points to a targeted attack.
+The second rule matters because an attacker usually targets a real account (`root`, `admin`), which the first rule never sees. The third is the one that counts: a brute force that fails is noise, a brute force that succeeds is an intrusion. It reads both the `Failed password` and the `Accepted` lines, counts each per IP, and only fires when the same address did both. A normal login (no failures) and a failed-only attack (no success) are both ignored.
 
 ## Results
 
@@ -79,8 +80,10 @@ The first version of the query used `parse`, which reads the message from the le
 |---|---|
 | [`detection/ssh_brute_force.kql`](detection/ssh_brute_force.kql) | Invalid-user brute force query |
 | [`detection/ssh_password_brute_force.kql`](detection/ssh_password_brute_force.kql) | Password brute force query (existing accounts) |
-| [`detection/test.kql`](detection/test.kql), [`detection/test_password_brute_force.kql`](detection/test_password_brute_force.kql) | Tests with crafted log lines |
-| [`attack/attack.sh`](attack/attack.sh) | The attack simulation |
+| [`detection/ssh_login_after_brute_force.kql`](detection/ssh_login_after_brute_force.kql) | Successful login after brute force (High severity) |
+| `detection/test*.kql` | One test per rule; each ends with a PASS / FAIL verdict |
+| [`attack/attack.sh`](attack/attack.sh) | Invalid-user attack (rule 1) |
+| [`attack/attack_password.sh`](attack/attack_password.sh) | Password attack (rules 2 and 3) |
 | [`terraform/`](terraform) | The lab as code |
 | [`docs/terraform.md`](docs/terraform.md) | What each Terraform file does, and why |
 
@@ -156,6 +159,43 @@ Only run the script against a VM that belongs to you.
 4. **Create the rule.** In [`terraform/sentinel.tf`](terraform/sentinel.tf), copy the `azurerm_sentinel_alert_rule_scheduled` block. Change the resource name, `name`, `display_name`, `description`, the tactic and technique, and the path to your query. The columns in `entity_mapping` must exist in your query.
 5. **Test it.** Simulate the attack on your own VM, then try to fool the rule. [`detection/test.kql`](detection/test.kql) shows how I do it with crafted log lines.
 
+## Rules 2 and 3: password attacks
+
+Rules 2 and 3 watch `Failed password` and `Accepted` lines. The lab VM accepts
+SSH keys only (`disable_password_authentication = true`), so by default it never
+writes those lines. To exercise these two rules you enable password
+authentication for the test, then turn it off again.
+
+**1. Enable password auth and set a lab password** (run on the VM, or over SSH):
+
+```bash
+sudo bash -c 'grep -rl PasswordAuthentication /etc/ssh/sshd_config /etc/ssh/sshd_config.d/ | xargs sed -i "s/^#\?PasswordAuthentication.*/PasswordAuthentication yes/"'
+sudo systemctl restart ssh
+echo 'assas-user:LabPenTest2026' | sudo chpasswd
+```
+
+**2. Run the password attack** from your PC (needs `hydra`):
+
+```bash
+# failed passwords only -> rule 2
+bash attack/attack_password.sh "$(terraform -chdir=terraform output -raw vm_public_ip)"
+
+# failed then successful -> rules 2 and 3
+bash attack/attack_password.sh "$(terraform -chdir=terraform output -raw vm_public_ip)" LabPenTest2026
+```
+
+**3. Turn password auth back off** when you are done. This is the point of the
+lab, so do not skip it:
+
+```bash
+sudo bash -c 'grep -rl PasswordAuthentication /etc/ssh/sshd_config /etc/ssh/sshd_config.d/ | xargs sed -i "s/^#\?PasswordAuthentication.*/PasswordAuthentication no/"'
+sudo systemctl restart ssh
+```
+
+Password authentication on a VM exposed to the internet is exactly what this lab
+teaches you to avoid. It stays on only for the few minutes of the test, and the
+firewall still limits SSH to your own IP.
+
 ## Cost and cleanup
 
 The VM, its disk, its public IP address and the logs can all be billed. Sentinel has a 31-day free trial on new workspaces, and the workspace is capped at 1 GB of logs per day. Delete everything when you are done:
@@ -169,4 +209,5 @@ terraform destroy
 - Assas detects the attack but does not block it.
 - It covers SSH brute force on one machine. Other techniques are not detected yet.
 - A slow attack, or one spread across several IP addresses, stays under the threshold.
-- A misconfigured script that keeps trying an old username could trigger the rule. The `Comptes` column (number of different accounts) helps tell the two apart.
+- It detects but does not block. Blocking is the next step, with a Logic Apps playbook.
+- A misconfigured script that keeps trying an old username could trigger rule 1. The `Comptes` column (number of different accounts) helps tell a real attack from that.

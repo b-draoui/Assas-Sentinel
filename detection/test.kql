@@ -1,13 +1,22 @@
-let Syslog = union
-    (range i from 1 to 10 step 1
-    | extend SyslogMessage = strcat("Invalid user faux", i, " from 203.0.113.10 port ", 40000 + i)),
-    (range i from 1 to 10 step 1
-    | extend SyslogMessage = strcat("Invalid user x from 198.51.100.", i, " port 22 from 203.0.113.10 port ", 50000 + i))
+// Test for ssh_brute_force.kql
+// 10 real failed logins (203.0.113.9) + 10 crafted lines that all claim the SAME fake IP (8.8.8.8).
+// A query that reads the IP from the LEFT (vulnerable) would surface 8.8.8.8.
+// The corrected query reads the IP from the end, so only 203.0.113.9 survives.
+// Expected verdict: PASS
+let real = "203.0.113.9";
+let fake = "8.8.8.8";
+let events = union
+  (range i from 1 to 10 step 1
+   | extend SyslogMessage = strcat("Invalid user bob", i, " from ", real, " port ", 40000 + i)),
+  (range i from 1 to 10 step 1
+   | extend SyslogMessage = strcat("Invalid user x from ", fake, " port 22 from ", real, " port ", 50000 + i))
 | extend Facility = "auth", Computer = "assas-vm";
-Syslog
+events
 | where Facility in ("auth", "authpriv")
 | where SyslogMessage startswith "Invalid user"
 | extend IP = extract(@" from (\S+) port \d+$", 1, SyslogMessage),
          Compte = extract(@"^Invalid user (.*) from \S+ port \d+$", 1, SyslogMessage)
 | summarize Tentatives = count(), Comptes = dcount(Compte) by IP, Computer
 | where Tentatives >= 10
+| summarize Rows = count(), Fake = countif(IP == fake), Real = countif(IP == real)
+| extend Verdict = iff(Rows == 1 and Fake == 0 and Real == 1, "PASS", "FAIL")

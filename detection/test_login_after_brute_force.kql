@@ -1,0 +1,25 @@
+// Test for ssh_login_after_brute_force.kql
+// real (203.0.113.9): 5 fails + 1 success  -> must fire (intrusion)
+// decoy fails-only (198.51.100.7): 6 fails, 0 success -> must NOT fire
+// decoy success-only (203.0.113.50): 0 fails, 1 success -> must NOT fire
+// Expected verdict: PASS
+let real = "203.0.113.9";
+let events = union
+  (range i from 1 to 5 step 1
+   | extend SyslogMessage = strcat("Failed password for assas-user from ", real, " port ", 40000 + i, " ssh2")),
+  (range i from 1 to 1 step 1
+   | extend SyslogMessage = strcat("Accepted password for assas-user from ", real, " port 46000 ssh2")),
+  (range i from 1 to 6 step 1
+   | extend SyslogMessage = strcat("Failed password for bob from 198.51.100.7 port ", 41000 + i, " ssh2")),
+  (range i from 1 to 1 step 1
+   | extend SyslogMessage = "Accepted publickey for admin from 203.0.113.50 port 60000 ssh2")
+| extend Facility = "auth", Computer = "assas-vm";
+events
+| where Facility in ("auth", "authpriv")
+| where SyslogMessage startswith "Failed password" or SyslogMessage startswith "Accepted"
+| extend IP = extract(@" from (\S+) port \d+ ssh2", 1, SyslogMessage)
+| extend Resultat = iff(SyslogMessage startswith "Accepted", "Succes", "Echec")
+| summarize Echecs = countif(Resultat == "Echec"), Succes = countif(Resultat == "Succes") by IP, Computer
+| where Echecs >= 5 and Succes >= 1
+| summarize Rows = count(), OnlyReal = countif(IP == real)
+| extend Verdict = iff(Rows == 1 and OnlyReal == 1, "PASS", "FAIL")
