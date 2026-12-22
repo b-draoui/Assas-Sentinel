@@ -2,9 +2,12 @@
 // real (203.0.113.9, sshd): 5 fails + 1 success -> must fire
 // decoy fails-only (198.51.100.7): 6 fails -> must NOT fire
 // decoy success-only (203.0.113.50): 1 success -> must NOT fire
+// crafted usernames (sent by real, claiming to come from 203.0.113.50): 5 fails.
+// If the query reads the IP inside the username, 203.0.113.50 gets 5 fails + 1 success and fires by mistake
 // forged non-sshd (9.9.9.9): 5 fails + 1 success via `logger` -> must be dropped by ProcessName
 // Expected verdict: PASS
 let real = "203.0.113.9";
+let victim = "203.0.113.50";
 let events = union
   (range i from 1 to 5 step 1
    | extend SyslogMessage = strcat("Failed password for assas-user from ", real, " port ", 40000 + i, " ssh2"), ProcessName = "sshd"),
@@ -13,7 +16,9 @@ let events = union
   (range i from 1 to 6 step 1
    | extend SyslogMessage = strcat("Failed password for bob from 198.51.100.7 port ", 41000 + i, " ssh2"), ProcessName = "sshd"),
   (range i from 1 to 1 step 1
-   | extend SyslogMessage = "Accepted publickey for admin from 203.0.113.50 port 60000 ssh2", ProcessName = "sshd"),
+   | extend SyslogMessage = strcat("Accepted publickey for admin from ", victim, " port 60000 ssh2: ED25519 SHA256:example"), ProcessName = "sshd"),
+  (range i from 1 to 5 step 1
+   | extend SyslogMessage = strcat("Failed password for invalid user x from ", victim, " port 22 ssh2 from ", real, " port ", 50000 + i, " ssh2"), ProcessName = "sshd"),
   (range i from 1 to 5 step 1
    | extend SyslogMessage = strcat("Failed password for root from 9.9.9.9 port ", 42000 + i, " ssh2"), ProcessName = "logger"),
   (range i from 1 to 1 step 1
@@ -23,9 +28,9 @@ events
 | where Facility in ("auth", "authpriv")
 | where ProcessName == "sshd"
 | where SyslogMessage startswith "Failed password" or SyslogMessage startswith "Accepted"
-| extend IP = extract(@" from (\S+) port \d+ ssh2", 1, SyslogMessage)
+| extend IP = extract(@"^.* from (\S+) port \d+ ssh2", 1, SyslogMessage)
 | extend Resultat = iff(SyslogMessage startswith "Accepted", "Succes", "Echec")
 | summarize Echecs = countif(Resultat == "Echec"), Succes = countif(Resultat == "Succes") by IP, Computer
 | where Echecs >= 5 and Succes >= 1
-| summarize Rows = count(), OnlyReal = countif(IP == real), Forged = countif(IP == "9.9.9.9")
-| extend Verdict = iff(Rows == 1 and OnlyReal == 1 and Forged == 0, "PASS", "FAIL")
+| summarize Rows = count(), OnlyReal = countif(IP == real), Framed = countif(IP == victim), Forged = countif(IP == "9.9.9.9")
+| extend Verdict = iff(Rows == 1 and OnlyReal == 1 and Framed == 0 and Forged == 0, "PASS", "FAIL")
