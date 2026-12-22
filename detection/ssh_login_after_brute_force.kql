@@ -2,7 +2,10 @@ Syslog
 | where Facility in ("auth", "authpriv")
 | where ProcessName == "sshd"
 | where SyslogMessage startswith "Failed password" or SyslogMessage startswith "Accepted"
-| extend IP = extract(@"^.* from (\S+) port \d+ ssh2", 1, SyslogMessage)
+| extend IP = extract(@"^.* from (\S+) port \d+ ssh2", 1, SyslogMessage),
+         Compte = extract(@"^(?:Failed|Accepted) \S+ for (?:invalid user )?(.*) from \S+ port \d+ ssh2", 1, SyslogMessage)
 | extend Resultat = iff(SyslogMessage startswith "Accepted", "Succes", "Echec")
-| summarize Echecs = countif(Resultat == "Echec"), Succes = countif(Resultat == "Succes") by IP, Computer
+| summarize Echecs = countif(Resultat == "Echec"), Succes = countif(Resultat == "Succes"),
+            ComptesVises = make_set_if(Compte, Resultat == "Echec", 100),
+            ComptesConnectes = make_set_if(Compte, Resultat == "Succes", 100) by IP, Computer
 | where Echecs >= 5 and Succes >= 1

@@ -8,7 +8,7 @@ It is a detection lab, not a security tool: you build it, attack it, watch the d
 
 It is also a template. The path from the VM to the incident is already there, so you can add your own rules to it. It currently has three detection rules, and I plan to add more.
 
-> **Status:** I first built and tested the lab by hand, and the results below come from that version. The Terraform code describes the same lab and passes `validate`, but it has not been deployed yet.
+> **Status:** I first built and tested the lab by hand, and the results below come from that version. They cover rule 1 only: this repository has no live result for rules 2 and 3 yet. The Terraform code describes the same lab and passes `validate`, but it has not been deployed yet. The two commits titled "deploy rules 2 and 3" only add the code of these rules.
 
 ## How it works
 
@@ -21,17 +21,17 @@ flowchart LR
     E --> F[Incident]
 ```
 
-Each rule runs every 5 minutes, looks at the last 15 minutes, and raises an alert when one IP address crosses a threshold. Both map to MITRE ATT&CK technique [T1110 (Brute Force)](https://attack.mitre.org/techniques/T1110/).
+Each rule runs every 5 minutes, looks at the last 15 minutes, and raises an alert when one IP address crosses a threshold. All three map to MITRE ATT&CK technique [T1110 (Brute Force)](https://attack.mitre.org/techniques/T1110/). Rule 3 also maps to [T1078 (Valid Accounts)](https://attack.mitre.org/techniques/T1078/).
 
 ## Detection rules
 
 | Rule | What it catches | Log line | Threshold | Severity |
 |---|---|---|---|---|
 | Invalid user brute force | Login attempts with usernames that do not exist | `Invalid user <name> from <ip>` | 10 per IP | Medium |
-| Password brute force | Failed passwords against an account that exists | `Failed password for <name> from <ip>` | 5 per IP | Medium |
-| Successful login after brute force | An IP that failed many times and then got in | `Failed password` then `Accepted` | 5 fails + 1 success per IP | High |
+| Password brute force | Failed passwords, whether the account exists or not | `Failed password for <name> from <ip>` | 5 per IP | Medium |
+| Successful login after brute force | An IP with many failures and at least one successful login | `Failed password` and `Accepted` | 5 fails + 1 success per IP | High |
 
-The second rule matters because an attacker usually targets a real account (`root`, `admin`), which the first rule never sees. The third is the one that counts: a brute force that fails is noise, a brute force that succeeds is an intrusion. It reads both the `Failed password` and the `Accepted` lines, counts each per IP, and only fires when the same address did both. A normal login (no failures) and a failed-only attack (no success) are both ignored.
+The second rule matters because an attacker often targets an account that exists, such as `root`, which the first rule never sees. The third is the one that counts: a brute force that fails is noise, a brute force that succeeds is an intrusion. It reads both the `Failed password` and the `Accepted` lines, counts each per IP, and only fires when the same address did both within 15 minutes. It does not check that the failures came before the success, or that both concern the same account. Its output lists the accounts that failed (`ComptesVises`) and the accounts that logged in (`ComptesConnectes`), so the analyst can compare them. A normal login (no failures) and a failed-only attack (no success) are both ignored.
 
 ## Results
 
@@ -58,15 +58,17 @@ The delay comes from a single test, so it is not an average.
 
 ![Raw logs](docs/screenshots/02-raw-logs.png)
 
-**The detection query: the logs of both attacks become one row**
+**The detection query: the logs of both attacks become one row** (taken before the `ProcessName` filter was added)
 
 ![Detection query](docs/screenshots/03-detection-query.png)
 
 The first version of the query used `parse`, which reads the message from the left. A crafted username such as `x from 8.8.8.8 port 22` could make it report the wrong IP address. The current version reads the address from the end of the message, which the attacker does not control.
 
-**The test: 10 normal lines and 10 crafted ones, one row with the real IP address**
+**The first version of the test: 10 normal lines and 10 crafted ones, one row with the real IP address**
 
 ![Query test](docs/screenshots/06-test-query.png)
+
+The current test is stricter: every crafted line claims the same fake IP address, some lines come from another process, and it ends with a PASS / FAIL verdict.
 
 **Alert grouping, which avoids one incident per rule run**
 
@@ -79,7 +81,7 @@ The first version of the query used `parse`, which reads the message from the le
 | Path | Content |
 |---|---|
 | [`detection/ssh_brute_force.kql`](detection/ssh_brute_force.kql) | Invalid-user brute force query |
-| [`detection/ssh_password_brute_force.kql`](detection/ssh_password_brute_force.kql) | Password brute force query (existing accounts) |
+| [`detection/ssh_password_brute_force.kql`](detection/ssh_password_brute_force.kql) | Password brute force query |
 | [`detection/ssh_login_after_brute_force.kql`](detection/ssh_login_after_brute_force.kql) | Successful login after brute force (High severity) |
 | `detection/test*.kql` | One test per rule; each ends with a PASS / FAIL verdict |
 | [`attack/attack.sh`](attack/attack.sh) | Invalid-user attack (rule 1) |
@@ -162,9 +164,10 @@ Only run the script against a VM that belongs to you.
 ## Rules 2 and 3: password attacks
 
 Rules 2 and 3 watch `Failed password` and `Accepted` lines. The lab VM accepts
-SSH keys only (`disable_password_authentication = true`), so by default it never
-writes those lines. To exercise these two rules you enable password
-authentication for the test, then turn it off again.
+SSH keys only (`disable_password_authentication = true`). By default it writes an
+`Accepted publickey` line at each login, but no `Failed password` line, and both
+rules need those. To exercise them you enable password authentication for the
+test, then turn it off again.
 
 **1. Enable password auth and set a lab password** (run on the VM, or over SSH):
 
@@ -210,4 +213,7 @@ terraform destroy
 - It covers SSH brute force on one machine. Other techniques are not detected yet.
 - A slow attack, or one spread across several IP addresses, stays under the threshold.
 - It detects but does not block. Blocking is the next step, with a Logic Apps playbook.
+- Rules 2 and 3 undercount several attempts made in one SSH connection. With Ubuntu's default configuration, rsyslog merges identical lines into `message repeated N times: [ Failed password ...`, and these rules only read lines that start with `Failed password`. For example, 24 passwords sent over 4 connections leave only 4 lines they can count, which is under the threshold.
+- The `ProcessName == "sshd"` filter is not a strong protection. Any user already on the VM can write lines under that name (`logger -p auth.info -t sshd "..."`) and make the three rules report a fake IP address.
+- Rule 3 does not check the order of the events or the account. A user who mistypes a password 5 times and then logs in can trigger it, and so can two people behind the same IP address.
 - A misconfigured script that keeps trying an old username could trigger rule 1. The `Comptes` column (number of different accounts) helps tell a real attack from that.
