@@ -35,7 +35,7 @@ fi
 
 wordlist="$(mktemp)"
 trap 'rm -f "$wordlist"' EXIT
-printf 'admin\n123456\npassword\nqwerty\nletmein\n' > "$wordlist"
+printf 'admin\n123456\npassword\nqwerty\nletmein\nwelcome\ndragon\nmonkey\nubuntu\nroot123\nsecret\nchangeme\n' > "$wordlist"
 
 # Append the real password last, so the attack ends on a success (rule 3).
 if [[ -n "$real_password" ]]; then

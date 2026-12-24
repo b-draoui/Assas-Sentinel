@@ -1,7 +1,7 @@
 resource "azurerm_sentinel_alert_rule_scheduled" "ssh_password_brute_force" {
   name                       = "assas-ssh-password-brute-force"
   display_name               = "Assas - SSH password brute force"
-  description                = "Detects 5 or more failed SSH password attempts from a single IP within 15 minutes, whether the account exists or not."
+  description                = "#DONT_CORR# Detects 5 or more failed SSH password attempts from a single IP within 15 minutes, whether the account exists or not."
   log_analytics_workspace_id = azurerm_sentinel_log_analytics_workspace_onboarding.lab.workspace_id
   severity                   = "Medium"
   tactics                    = ["CredentialAccess"]

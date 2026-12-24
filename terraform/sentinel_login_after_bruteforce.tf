@@ -1,7 +1,7 @@
 resource "azurerm_sentinel_alert_rule_scheduled" "ssh_login_after_brute_force" {
   name                       = "assas-ssh-login-after-brute-force"
   display_name               = "Assas - SSH successful login after brute force"
-  description                = "Detects a successful SSH login from an IP that also had 5 or more failed password attempts within 15 minutes. A likely successful intrusion."
+  description                = "#DONT_CORR# Detects a successful SSH login from an IP that also had 5 or more failed password attempts within 15 minutes. A likely successful intrusion."
   log_analytics_workspace_id = azurerm_sentinel_log_analytics_workspace_onboarding.lab.workspace_id
   severity                   = "High"
   tactics                    = ["CredentialAccess", "InitialAccess"]

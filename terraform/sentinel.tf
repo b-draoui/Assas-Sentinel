@@ -5,7 +5,7 @@ resource "azurerm_sentinel_log_analytics_workspace_onboarding" "lab" {
 resource "azurerm_sentinel_alert_rule_scheduled" "ssh_brute_force" {
   name                       = "assas-ssh-brute-force"
   display_name               = "Assas - SSH brute force"
-  description                = "Detects 10 or more SSH login attempts with invalid usernames from a single IP address within 15 minutes."
+  description                = "#DONT_CORR# Detects 10 or more SSH login attempts with invalid usernames from a single IP address within 15 minutes."
   log_analytics_workspace_id = azurerm_sentinel_log_analytics_workspace_onboarding.lab.workspace_id
   severity                   = "Medium"
   tactics                    = ["CredentialAccess"]

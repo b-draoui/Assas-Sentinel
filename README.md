@@ -8,7 +8,7 @@ It is a detection lab, not a security tool: you build it, attack it, watch the d
 
 It is also a template. The path from the VM to the incident is already there, so you can add your own rules to it. It currently has three detection rules, and I plan to add more.
 
-> **Status:** I first built and tested the lab by hand, and the results below come from that version. They cover rule 1 only: this repository has no live result for rules 2 and 3 yet. The Terraform code describes the same lab and passes `validate`, but it has not been deployed yet. The two commits titled "deploy rules 2 and 3" only add the code of these rules.
+> **Status:** The lab was deployed with Terraform on 24 December 2026, and all three rules raised incidents from real attacks run against it. The screenshots below come from an earlier version that I built by hand.
 
 ## How it works
 
@@ -35,15 +35,19 @@ The second rule matters because an attacker often targets an account that exists
 
 ## Results
 
-| Step | Result |
-|---|---|
-| Collection test | 30 attempts sent, 30 log entries received |
-| Attack started | 12:35:10 (UTC+1) |
-| Incident created | 12:41:35 (UTC+1) |
-| Detection delay | 6 min 25 s |
-| Alerts and incidents | 3 alerts grouped into 1 incident |
+Results of the Terraform version, on 24 December 2026:
 
-The delay comes from a single test, so it is not an average.
+| Rule | Attack started (UTC) | Incident created (UTC) | Delay |
+|---|---|---|---|
+| Invalid user brute force | 10:53:25 (first log line) | 11:01:41 | 8 min 16 s |
+| Password brute force | 11:27:11 | 11:36:47 | 9 min 36 s |
+| Successful login after brute force | 11:27:11 | 11:36:47 | 9 min 36 s |
+
+Every attempt was logged: 30 out of 30 for the first attack, then 12 failed passwords out of 12 and 1 successful login for the second. Each delay comes from a single test, so it is not an average. The version I built by hand took 6 min 25 s for the first rule.
+
+Each rule raised three alerts for one attack, because its 15-minute windows overlap. Grouping should turn them into one incident per rule. It did for rules 1 and 3, but rule 2 ended up with two incidents. I suspect Microsoft Defender's own alert correlation, so the rule descriptions now start with the `#DONT_CORR#` tag, which excludes them from it. This fix has not been tested yet.
+
+**An incident from the version built by hand**
 
 ![Incident in Microsoft Defender](docs/screenshots/05-incident.png)
 
